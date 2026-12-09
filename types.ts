@@ -64,22 +64,6 @@ export interface WhizScore {
   away: number;
 }
 
-export interface WhizOddsSelection {
-  id?: string;
-  name: string;
-  outcome?: string;
-  odds: number;
-  status?: number;
-}
-
-export interface WhizOddsMarketGroup {
-  id: string;
-  name: string;
-  selections: WhizOddsSelection[];
-}
-
-export type WhizOddsStatus = 'available' | 'suspended' | 'pending' | 'unconfigured' | 'unavailable';
-
 export interface WhizMatchTracker {
   matchId: string;
   period: string;
@@ -89,9 +73,6 @@ export interface WhizMatchTracker {
   secondHalf: WhizScore;
   total: WhizScore;
   updatedAt: number;
-  oddsGroups: WhizOddsMarketGroup[];
-  oddsUpdatedAt?: number;
-  oddsStatus: WhizOddsStatus;
 }
 
 export interface WhizMatchTrackerRequest {

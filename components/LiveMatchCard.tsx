@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { LiveEvent, HistoryMatch, WhizOddsMarketGroup } from '../types';
+import { LiveEvent, HistoryMatch } from '../types';
 import {
   calculatePlayerStats, getLeagueInfo, calculateMetricProbability,
   normalize, calculateMatchDecisionScore, MatchDecisionScore
@@ -10,15 +10,6 @@ import {
 const createSlug = (text: string) =>
   text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
-
-const isSelectedOddsMarket = (name: string): boolean => {
-  const normalized = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (/placar exato|resultado exato|exact score|correct score|handicap|dupla chance/.test(normalized)) return false;
-  return /resultado|vencedor|1x2|total|over|under|mais\/menos|ambos|ambas|btts|proximo gol|next goal|next to score/.test(normalized);
-};
-
-const formatOdds = (value: number): string =>
-  new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 
 // ── Logo do time com fallback visual (ausente ou URL inválida) ──
 const TeamLogo = ({ src, name, className }: { src?: string; name?: string; className?: string }) => {
@@ -241,21 +232,6 @@ const DualBar = ({ label, h, a }: { label: string; h: number; a: number }) => (
   </div>
 );
 
-const OddsMarketRow = ({ group }: { group: WhizOddsMarketGroup }) => (
-  <div className="rounded-lg px-2 py-1.5" style={{ background: '#000000', border: '1px solid #18181B' }}>
-    <p className="text-[8px] font-semibold mb-1" style={{ color: '#A1A1AA' }}>{group.name}</p>
-    <div className="grid grid-cols-2 gap-1">
-      {group.selections.map(selection => (
-        <div key={selection.id || `${selection.outcome || ''}-${selection.name}`} className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1"
-          style={{ background: '#09090B' }}>
-          <span className="text-[8px] truncate" style={{ color: '#E4E4E7' }}>{selection.name}</span>
-          <span className="text-[9px] font-bold tabular-nums shrink-0" style={{ color: '#34D399' }}>{formatOdds(selection.odds)}</span>
-        </div>
-      ))}
-    </div>
-  </div>
-);
-
 // ── Momentum tag ──
 const MomentumTag = ({ dir, name }: { dir: 'up' | 'stable' | 'down'; name: string }) => {
   const cfg = {
@@ -299,12 +275,6 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
 
   const S = LABEL_STYLE[mds.label];
   const isElite = mds.label === 'elite';
-  const oddsGroups = useMemo(
-    () => (match.tracker?.oddsGroups || []).filter(
-      (group: WhizOddsMarketGroup) => isSelectedOddsMarket(group.name) && group.selections.length > 0
-    ),
-    [match.tracker?.oddsGroups]
-  );
 
   const [scoreAnim, setScoreAnim] = useState(false);
   const prevScore = useRef(match.score);
@@ -568,37 +538,6 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
             )}
           </div>
         </div>
-      </div>
-
-      {/* ── Live odds ── */}
-      <div className="mx-3 mt-3 order-4 rounded-xl p-3" style={{ background: '#09090B', border: '1px solid #27272A' }}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[8px] font-bold uppercase tracking-widest" style={{ color: '#A1A1AA' }}>Mercados e odds</span>
-          {match.tracker?.oddsUpdatedAt && (
-            <span className="text-[7px] tabular-nums" style={{ color: '#71717A' }}>
-              {new Date(match.tracker.oddsUpdatedAt).toLocaleTimeString('pt-BR')}
-            </span>
-          )}
-        </div>
-        {oddsGroups.length > 0 ? (
-          <div className="max-h-56 overflow-y-auto custom-scroll space-y-2">
-            {oddsGroups.map(group => (
-              <OddsMarketRow key={group.id} group={group} />
-            ))}
-          </div>
-        ) : (
-          <p className="text-[9px]" style={{ color: '#71717A' }}>
-            {match.tracker?.oddsStatus === 'suspended'
-              ? 'Mercados temporariamente suspensos.'
-              : match.tracker?.oddsStatus === 'unconfigured'
-                ? 'Configure TOP_PARSER_EXTERNAL_PARTNER_ID para habilitar as odds.'
-                : match.tracker?.oddsStatus === 'unavailable'
-                  ? 'Odds indisponíveis no momento.'
-                  : match.tracker?.oddsStatus === 'available'
-                    ? 'Nenhum dos mercados selecionados está disponível.'
-                    : 'Buscando mercados e odds...'}
-          </p>
-        )}
       </div>
 
       <div className="p-3 order-4 flex flex-col gap-2.5 flex-1">
