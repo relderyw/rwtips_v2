@@ -11,7 +11,6 @@ import { AdminPanel } from './components/AdminPanel';
 import { checkSession, logout as firebaseLogout, auth, db, firebaseInstance } from './services/firebase';
 import { BankrollManager } from './components/Bankroll/BankrollManager';
 import { FifaAnalyticsDashboard } from './components/FifaAnalyticsDashboard';
-import { UpcomingGames } from './components/UpcomingGames';
 
 interface GoalNotification {
   id: string;
@@ -112,7 +111,7 @@ const App: React.FC = () => {
   });
   const [isDevMode, setIsDevMode] = useState(false);
   const [isAdminView, setIsAdminView] = useState(false);
-  const [activeMainTab, setActiveMainTab] = useState<'radar' | 'results' | 'upcoming' | 'bankroll' | 'analytics' | 'nba'>('radar');
+  const [activeMainTab, setActiveMainTab] = useState<'radar' | 'results' | 'bankroll' | 'analytics' | 'nba'>('radar');
   const [radarSortMode, setRadarSortMode] = useState<'league' | 'score'>('score');
   const [selectedModule] = useState<'fifa'>('fifa');
   const [history, setHistory] = useState<HistoryMatch[]>([]);
@@ -576,9 +575,6 @@ const App: React.FC = () => {
                     <button onClick={() => setActiveMainTab('results')} className={`relative px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 ${activeMainTab === 'results' ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-black shadow-lg shadow-blue-500/30 scale-105' : 'text-[#71717a] hover:text-white hover:bg-[#1c1c21]'}`}>
                       <i className="fa-solid fa-trophy text-sm mr-1.5"></i>Resultados
                     </button>
-                    <button onClick={() => setActiveMainTab('upcoming')} className={`relative px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 ${activeMainTab === 'upcoming' ? 'bg-gradient-to-r from-orange-500 to-red-600 text-black shadow-lg shadow-orange-500/30 scale-105' : 'text-[#71717a] hover:text-white hover:bg-[#1c1c21]'}`}>
-                      <i className="fa-solid fa-calendar-days text-sm mr-1.5"></i>Próximos Jogos
-                    </button>
                     <button onClick={() => setActiveMainTab('bankroll')} className={`relative px-5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all duration-300 ${activeMainTab === 'bankroll' ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-black shadow-lg shadow-emerald-500/30 scale-105' : 'text-[#71717a] hover:text-emerald-400 hover:bg-[#1c1c21]'}`}>
                       <i className="fa-solid fa-wallet text-sm mr-1.5"></i>Banca
                     </button>
@@ -679,42 +675,6 @@ const App: React.FC = () => {
                       </div>
 
                       <div className="space-y-16">
-
-                        {/* ── TOP PICKS SECTION ── */}
-                        {filteredLive.filter(item => !pinnedMatchIds.includes(item.event.id) && (item.mds?.score ?? 0) >= 80).length > 0 && (
-                          <section className="space-y-5">
-                            <div className="flex items-center gap-3 pb-3 px-2" style={{ borderBottom: '2px solid rgba(52,211,153,0.2)' }}>
-                              <div className="w-8 h-8 rounded-xl flex items-center justify-center animate-accent-glow" style={{ background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.3)' }}>
-                                <i className="fa-solid fa-crown text-sm" style={{ color: '#34D399' }} />
-                              </div>
-                              <div>
-                                <h3 className="text-sm font-bold uppercase tracking-tight" style={{ color: '#34D399' }}>Top Picks da Sessão</h3>
-                                <p className="text-[9px] font-medium mt-0.5" style={{ color: '#6B6B80' }}>MDS ≥ 80 — Melhores oportunidades do momento</p>
-                              </div>
-                              <span className="ml-auto text-[9px] font-bold px-2.5 py-1 rounded-full" style={{ background: 'rgba(52,211,153,0.1)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }}>
-                                {filteredLive.filter(item => !pinnedMatchIds.includes(item.event.id) && (item.mds?.score ?? 0) >= 80).length} jogos
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                              {filteredLive
-                                .filter(item => !pinnedMatchIds.includes(item.event.id) && (item.mds?.score ?? 0) >= 80)
-                                .map(({ event, potential, confidence, reasons, mds }: any) => (
-                                  <LiveMatchCard
-                                    key={`top-${event.id}`}
-                                    match={event}
-                                    potential={potential}
-                                    confidence={confidence}
-                                    reasons={reasons}
-                                    historicalGames={history}
-                                    onDetailClick={handleAnalyze}
-                                    isPinned={pinnedMatchIds.includes(event.id)}
-                                    onTogglePin={() => togglePin(event.id)}
-                                    mds={mds}
-                                  />
-                                ))}
-                            </div>
-                          </section>
-                        )}
 
                         {pinnedLive.length > 0 && (
                           <section className="space-y-6">
@@ -1111,8 +1071,6 @@ const App: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                  ) : activeMainTab === 'upcoming' ? (
-                    <UpcomingGames />
                   ) : activeMainTab === 'bankroll' ? (
                     <BankrollManager userEmail={auth.currentUser?.email || ''} />
                   ) : activeMainTab === 'analytics' ? (

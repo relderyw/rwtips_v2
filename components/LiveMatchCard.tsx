@@ -1,6 +1,5 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import ReactDOM from 'react-dom';
 import { LiveEvent, HistoryMatch } from '../types';
 import {
   calculatePlayerStats, getLeagueInfo, calculateMetricProbability,
@@ -138,67 +137,6 @@ const FormDots = ({ results, stats }: { results: string[]; stats: any }) => (
   </div>
 );
 
-// ── Help Popup Sections ──
-const HELP_ITEMS = [
-  { color: '#34D399', title: 'MDS — Match Decision Score', body: 'Score 0–100 que sintetiza Liga + Momentum dos Players + H2H + Convergência de sinais. Quanto maior, mais sólida a oportunidade.' },
-  { color: '#F59E0B', title: 'Níveis: ELITE / ENTRAR / OBSERVAR / EVITAR', body: '⚡ ELITE (80–100): apostar com convicção. ✓ ENTRAR (60–79): condições favoráveis. ◎ OBSERVAR (40–59): aguardar. ✕ EVITAR (<40): dados desfavoráveis.' },
-  { color: '#60A5FA', title: 'Mercado Recomendado', body: 'Sistema percorre do mercado mais exigente (2.5 HT) para o mais fácil e recomenda o maior que ambos os players sustentam historicamente.' },
-  { color: '#A78BFA', title: '↑ → ↓ Momentum', body: '↑ Aquecendo: média de gols recente acima do histórico. → Estável: dentro da média. ↓ Esfriando: abaixo da média dos últimos jogos.' },
-  { color: '#F87171', title: 'H2H — Confronto Direto', body: 'Histórico de confrontos diretos. O número indica quantas partidas foram encontradas. Taxa de Over nesses jogos impacta o score MDS.' },
-  { color: '#34D399', title: 'Sinais Convergindo', body: 'Badge especial: Liga, P1 e P2 todos positivos simultaneamente. Melhor cenário possível para assertividade.' },
-  { color: '#FBBF24', title: 'Barra de Contribuição', body: 'Cada segmento mostra o peso de: Liga (esquerda) → P1 → P2 → H2H → Convergência (direita). Soma = 100 pontos.' },
-  { color: '#34D399', title: 'Métricas de Confronto (barras centrais)', body: 'Média das taxas de Over de ambos os players. Verde ≥70%, Amarelo 50–69%, Vermelho <50%. Ordem: do mais difícil (4.5 FT) para o mais fácil.' },
-  { color: '#F0F0F4', title: 'Média FT — Gols por Jogo', body: 'Média de gols totais por partida de cada player nos últimos jogos analisados. >3.0 = perfil volumétrico.' },
-  { color: '#8888A0', title: 'Pontos de Forma', body: 'Cada ponto = 1 jogo recente. Verde = vitória, Amarelo = empate, Vermelho = derrota. Hover para ver placar completo.' },
-];
-
-const CardHelpPopup = ({ onClose, p1, p2 }: { onClose: () => void; p1: string; p2: string }) =>
-  ReactDOM.createPortal(
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.82)', backdropFilter: 'blur(10px)' }}
-      onClick={onClose}>
-      <div className="w-full max-w-md max-h-[88vh] flex flex-col rounded-2xl overflow-hidden"
-        style={{ background: '#09090E', border: '1px solid #1E1E2E', boxShadow: '0 40px 80px rgba(0,0,0,0.95)' }}
-        onClick={e => e.stopPropagation()}>
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 shrink-0"
-          style={{ borderBottom: '1px solid #141420' }}>
-          <div>
-            <h3 className="text-[13px] font-bold text-white tracking-wide">Como ler este card</h3>
-            <p className="text-[9px] mt-0.5 font-medium" style={{ color: '#444460' }}>{p1} vs {p2}</p>
-          </div>
-          <button onClick={onClose}
-            className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-white/5 transition-colors"
-            style={{ border: '1px solid #1E1E2E' }}>
-            <i className="fa-solid fa-xmark text-[10px]" style={{ color: '#555570' }} />
-          </button>
-        </div>
-        {/* List */}
-        <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2 custom-scroll">
-          {HELP_ITEMS.map((item, i) => (
-            <div key={i} className="flex gap-3 px-3 py-2.5 rounded-xl"
-              style={{ background: '#0F0F18', border: '1px solid #141420' }}>
-              <div className="w-1 rounded-full shrink-0 mt-1 self-stretch" style={{ background: item.color, opacity: 0.7 }} />
-              <div>
-                <p className="text-[9px] font-bold uppercase tracking-wider mb-0.5" style={{ color: item.color }}>{item.title}</p>
-                <p className="text-[9px] leading-relaxed" style={{ color: '#6B6B85' }}>{item.body}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-        {/* Footer tip */}
-        <div className="px-4 pb-4 pt-2 shrink-0">
-          <div className="rounded-xl px-3 py-2 text-center" style={{ background: 'rgba(52,211,153,0.05)', border: '1px solid rgba(52,211,153,0.12)' }}>
-            <p className="text-[8px] font-medium" style={{ color: 'rgba(52,211,153,0.7)' }}>
-              💡 Priorize ELITE + Sinais Convergindo para maior assertividade
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-
 // ── Metric bar colors ──
 const barColor = (v: number) => v >= 70 ? '#34D399' : v >= 50 ? '#F59E0B' : '#F87171';
 const textColor = (v: number) => v >= 70 ? '#34D399' : v >= 50 ? '#F59E0B' : '#F87171';
@@ -232,32 +170,12 @@ const DualBar = ({ label, h, a }: { label: string; h: number; a: number }) => (
   </div>
 );
 
-// ── Momentum tag ──
-const MomentumTag = ({ dir, name }: { dir: 'up' | 'stable' | 'down'; name: string }) => {
-  const cfg = {
-    up:     { arrow: '↑', color: '#34D399', label: 'AQUEC.' },
-    stable: { arrow: '→', color: '#A1A1AA', label: 'ESTÁVEL' },
-    down:   { arrow: '↓', color: '#F87171', label: 'ESFRI.' },
-  }[dir];
-  return (
-    <div className="flex items-center gap-1 px-2 py-1 rounded-lg"
-      style={{ background: '#09090B', border: `1px solid ${cfg.color}25` }}>
-      <span className="text-[12px] leading-none font-bold" style={{ color: cfg.color }}>{cfg.arrow}</span>
-      <span className="text-[8.5px] font-semibold uppercase tracking-wide truncate max-w-[45px]" style={{ color: '#A1A1AA' }}>
-        {name.split(' ')[0]}
-      </span>
-      <span className="text-[8px] font-bold uppercase" style={{ color: cfg.color }}>{cfg.label}</span>
-    </div>
-  );
-};
-
 // ══════════════════════════════════════════════
 export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
   match, potential, confidence, reasons, historicalGames, onDetailClick,
   isPinned, onTogglePin, mds: mdsFromProps
 }) => {
   const [activeTab, setActiveTab] = useState<'HT' | 'FT'>('FT');
-  const [showHelp, setShowHelp] = useState(false);
   const leagueInfo = getLeagueInfo(match.leagueName);
 
   const syncLimit = useMemo(() => {
@@ -302,16 +220,7 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
   }), [match.awayPlayer, historicalGames, isHT, syncLimit]);
 
   // Bookmaker
-  const isAltenar = match.leagueName.toLowerCase().includes('valhalla') || match.leagueName.toLowerCase().includes('valkyrie');
-  const bkUrl = isAltenar
-    ? (match.bet365EventId ? `https://www.estrelabet.bet.br/apostas-ao-vivo?page=liveEvent&eventId=${match.bet365EventId}&sportId=66` : 'https://www.estrelabet.bet.br/apostas-ao-vivo')
-    : `https://superbet.bet.br/odds/e-sport-futebol/${createSlug(`${match.homeTeamName || match.homePlayer} x ${match.awayTeamName || match.awayPlayer}`)}-${match.id.replace(/\D/g, '') || 'v2'}/?t=offer-live-82545&mdt=o`;
-  const bkName = isAltenar ? 'ESTRELA BET' : 'SUPERBET';
-  const bkLogo = isAltenar ? 'https://assets.staradm.com/estrelabet_favicon.ico' : 'https://superbet.bet.br/static/img/icons/favicon.ico';
-
-  // Breakdown bar widths
-  const bd = mds.scoreBreakdown;
-  const totalBd = bd.leagueScore + bd.p1Score + bd.p2Score + bd.h2hScore + bd.convergenceScore;
+  const bkUrl = `https://1wmvjy.life/pt/betting/match/sport/${createSlug(match.homeTeamName || match.homePlayer)}-vs-${createSlug(match.awayTeamName || match.awayPlayer)}-${match.id.replace(/\D/g, '') || 'v2'}`;
 
   return (
     <div className="relative flex flex-col h-full rounded-xl overflow-visible transition-all duration-300"
@@ -325,7 +234,7 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
       {/* ── MDS PANEL ── */}
       <div className="mx-3 mt-3 order-3 rounded-xl p-3" style={{ background: '#09090B', border: `1px solid ${S.accentBorder}` }}>
 
-        {/* Top row: label + help */}
+        {/* Top row: label */}
         <div className="flex items-center justify-between mb-2.5">
           <div className="flex items-center gap-2">
             <span className="text-sm" style={{ color: S.accent }}>{S.icon}</span>
@@ -337,11 +246,6 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
               </span>
             )}
           </div>
-          <button onClick={() => setShowHelp(true)}
-            className="flex items-center gap-1 px-1.5 py-0.5 rounded-md opacity-40 hover:opacity-100 transition-all text-[7px] font-semibold uppercase"
-            style={{ background: '#09090B', border: '1px solid #27272A', color: '#A1A1AA' }}>
-            <i className="fa-regular fa-circle-question text-[8px]" /> Guia
-          </button>
         </div>
 
         {/* Score ring + info */}
@@ -374,16 +278,6 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
                   </span>
                 )}
               </div>
-
-              <MomentumTag dir={mds.p1Momentum} name={match.homePlayer} />
-              <MomentumTag dir={mds.p2Momentum} name={match.awayPlayer} />
-
-              {mds.h2hCount > 0 && (
-                <div className="flex items-center gap-1 px-2 py-1 rounded-lg" style={{ background: '#000000', border: '1px solid #27272A' }}>
-                  <i className="fa-solid fa-arrows-left-right text-[8.5px]" style={{ color: '#A1A1AA' }} />
-                  <span className="text-[8.5px] font-semibold tabular-nums" style={{ color: '#E4E4E7' }}>H2H {mds.h2hCount}j</span>
-                </div>
-              )}
             </div>
 
             {/* Convergence + Reasoning */}
@@ -401,33 +295,6 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
             </div>
           </div>
         </div>
-
-        {/* Breakdown bar */}
-        {totalBd > 0 && (
-          <div className="mt-3">
-            <div className="flex h-[3px] rounded-full overflow-hidden gap-px">
-              {bd.leagueScore > 0    && <div style={{ flex: bd.leagueScore,    background: leagueInfo.color, opacity: 0.6 }} />}
-              {bd.p1Score > 0        && <div style={{ flex: bd.p1Score,        background: '#34D399' }} />}
-              {bd.p2Score > 0        && <div style={{ flex: bd.p2Score,        background: '#60A5FA' }} />}
-              {bd.h2hScore > 0       && <div style={{ flex: bd.h2hScore,       background: '#A78BFA' }} />}
-              {bd.convergenceScore > 0 && <div style={{ flex: bd.convergenceScore, background: '#F59E0B' }} />}
-            </div>
-            <div className="flex items-center gap-3 mt-1">
-              {[
-                { c: leagueInfo.color, l: 'Liga' },
-                { c: '#34D399', l: 'P1' },
-                { c: '#60A5FA', l: 'P2' },
-                { c: '#A78BFA', l: 'H2H' },
-                { c: '#F59E0B', l: 'Conv.' },
-              ].map(({ c, l }) => (
-                <div key={l} className="flex items-center gap-0.5">
-                  <div className="w-1.5 h-1.5 rounded-full" style={{ background: c, opacity: 0.7 }} />
-                  <span className="text-[7px] font-medium uppercase" style={{ color: '#71717A' }}>{l}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* ── Card Header ── */}
@@ -623,14 +490,10 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
             style={{ background: '#09090B', border: '1px solid #27272A', color: '#E4E4E7' }}
             onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = '#52525B'; (e.currentTarget as HTMLElement).style.color = '#FFFFFF'; }}
             onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = '#27272A'; (e.currentTarget as HTMLElement).style.color = '#E4E4E7'; }}>
-            <img src={bkLogo} className="w-3.5 h-3.5 object-contain rounded-sm" alt={bkName} />
-            <span className="text-[9px] font-semibold uppercase tracking-wider">{bkName}</span>
+            <span className="text-[10px] font-semibold uppercase tracking-widest">PARTIDA</span>
           </a>
         </div>
       </div>
-
-      {/* Help popup portal */}
-      {showHelp && <CardHelpPopup onClose={() => setShowHelp(false)} p1={match.homePlayer} p2={match.awayPlayer} />}
     </div>
   );
 };

@@ -1,6 +1,7 @@
 ﻿
 import React, { useState, useEffect, useMemo } from 'react';
 import { getLeagueInfo, ALLOWED_LEAGUES } from '../../services/analyzer';
+import { fetchLiveGames } from '../../services/api';
 import {
   collection,
   query,
@@ -331,33 +332,29 @@ export const BankrollManager: React.FC<BankrollManagerProps> = ({ userEmail }) =
   const fetchReferenceData = async () => {
     setLoadingPlayers(true);
     try {
-      // Use the new history API to get recent leagues and players
-      const response = await fetch('/api/history?page=1&limit=100');
-      const data = await response.json();
+      // Use the live games API to get current leagues and players
+      const liveGames = await fetchLiveGames();
 
-      if (data && data.results) {
-        const newCache: Record<string, Set<string>> = {};
-        const leaguesSet = new Set<string>();
+      const newCache: Record<string, Set<string>> = {};
+      const leaguesSet = new Set<string>();
 
-        data.results.forEach((match: any) => {
-          const rawLeague = match.league_mapped || match.league || "";
-          const league = getLeagueInfo(rawLeague).name;
+      (liveGames || []).forEach((match) => {
+        const league = getLeagueInfo(match.leagueName || "").name;
 
-          leaguesSet.add(league);
+        leaguesSet.add(league);
 
-          if (!newCache[league]) newCache[league] = new Set();
+        if (!newCache[league]) newCache[league] = new Set();
 
-          const p1 = extractPlayerName(match.home_nick || match.home_raw || "");
-          const p2 = extractPlayerName(match.away_nick || match.away_raw || "");
+        const p1 = extractPlayerName(match.homePlayer || "");
+        const p2 = extractPlayerName(match.awayPlayer || "");
 
-          if (p1) newCache[league].add(p1);
-          if (p2) newCache[league].add(p2);
-        });
+        if (p1) newCache[league].add(p1);
+        if (p2) newCache[league].add(p2);
+      });
 
-        setPlayersCache(newCache);
-        const combinedLeagues = Array.from(new Set([...leaguesSet, ...ALLOWED_LEAGUES]));
-        setAvailableLeagues(combinedLeagues.sort());
-      }
+      setPlayersCache(newCache);
+      const combinedLeagues = Array.from(new Set([...leaguesSet, ...ALLOWED_LEAGUES]));
+      setAvailableLeagues(combinedLeagues.sort());
     } catch (error) {
       console.error("Erro ao buscar dados de referência:", error);
     } finally {
