@@ -21,18 +21,8 @@
     "moduleDetection": "force",
     "allowJs": true,
     "jsx": "react-jsx",
-    "paths": {
-      "@/lib/*": ["./components/FUT/lib/*"],
-      "@/hooks/*": ["./components/FUT/hooks/*"],
-      "@/components/*": ["./components/FUT/components/*"],
-      "@/app/*": ["./components/FUT/app/*"],
-      "@/*": ["./*"]
-    },
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "exclude": [
-    "node_modules",
-    "components/FUT/app"
-  ]
+  "exclude": ["node_modules"]
 }

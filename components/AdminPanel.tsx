@@ -19,8 +19,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose }) => {
     const [users, setUsers] = useState<any[]>([]);
     const [loadingUsers, setLoadingUsers] = useState(false);
     const [renewModal, setRenewModal] = useState<{ isOpen: boolean, email: string, days: number }>({ isOpen: false, email: '', days: 30 });
-    const [modulesModal, setModulesModal] = useState<{ isOpen: boolean, email: string, allowed: string[] }>({ isOpen: false, email: '', allowed: [] });
-
     const fetchUsers = async () => {
         setLoadingUsers(true);
         try {
@@ -69,7 +67,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose }) => {
                 expirationDate: firebaseInstance.firestore.Timestamp.fromDate(expirationDate),
                 createdAt: firebaseInstance.firestore.Timestamp.fromDate(new Date()),
                 lastSeen: firebaseInstance.firestore.Timestamp.fromDate(new Date()),
-                allowedModules: ['fifa', 'futebol', 'basquete', 'roletas'] // Default to all
+                allowedModules: ['fifa']
             });
 
             setStatus({ type: 'success', msg: 'Usuário criado com sucesso!' });
@@ -101,34 +99,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose }) => {
         } finally {
             setLoading(false);
         }
-    };
-
-    const handleUpdateModules = async () => {
-        setLoading(true);
-        try {
-            const query = await db.collection('users').where('email', '==', modulesModal.email).get();
-            if (!query.empty) {
-                const doc = query.docs[0];
-                await doc.ref.update({
-                    allowedModules: modulesModal.allowed
-                });
-                setModulesModal({ ...modulesModal, isOpen: false });
-                fetchUsers();
-            }
-        } catch (err) {
-            console.error(err);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const toggleModule = (module: string) => {
-        setModulesModal(prev => {
-            const newAllowed = prev.allowed.includes(module)
-                ? prev.allowed.filter(m => m !== module)
-                : [...prev.allowed, module];
-            return { ...prev, allowed: newAllowed };
-        });
     };
 
     const handleDeleteUser = async (userId: string, userEmail: string) => {
@@ -272,7 +242,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose }) => {
                                         </div>
                                     </div>
                                     <div className="flex gap-2">
-                                        <button onClick={() => setModulesModal({ isOpen: true, email: u.email, allowed: u.allowedModules || ['fifa', 'futebol', 'basquete', 'roletas'] })} className="px-3 py-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all">Módulos</button>
                                         <button onClick={() => setRenewModal({ isOpen: true, email: u.email, days: 30 })} className="px-4 py-2 bg-white/5 hover:bg-white/10 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all">Renovar</button>
                                         <button onClick={() => handleDeleteUser(u.id, u.email)} className="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all" title="Excluir Usuário"><i className="fa-solid fa-trash"></i></button>
                                     </div>
@@ -301,40 +270,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onClose }) => {
                     </div>
                 </div>
             )}
-            {modulesModal.isOpen && (
-                <div className="fixed inset-0 z-[10002] bg-black/80 backdrop-blur-md flex items-center justify-center p-6">
-                    <div className="bg-[#0a0a0c] w-full max-w-sm rounded-[2rem] border border-white/10 p-8 shadow-2xl">
-                        <h3 className="text-xl font-black text-white mb-6 tracking-tight">GERENCIAR MÓDULOS</h3>
-                        <p className="text-[10px] font-bold text-white/30 uppercase tracking-widest mb-6">Membro: {modulesModal.email}</p>
-
-                        <div className="space-y-3 mb-8">
-                            {['fifa', 'futebol', 'basquete', 'roletas'].map(mod => {
-                                const isSelected = modulesModal.allowed.includes(mod);
-                                return (
-                                    <button
-                                        key={mod}
-                                        onClick={() => toggleModule(mod)}
-                                        className={`w-full p-4 rounded-xl border flex items-center justify-between transition-all ${isSelected
-                                            ? 'bg-emerald-500/10 border-emerald-500/50 text-white'
-                                            : 'bg-white/5 border-white/10 text-white/40 hover:bg-white/10'}`}
-                                    >
-                                        <span className="text-xs font-black uppercase tracking-widest">{mod}</span>
-                                        <div className={`w-5 h-5 rounded flex items-center justify-center border ${isSelected ? 'bg-emerald-500 border-emerald-500' : 'border-white/20'}`}>
-                                            {isSelected && <i className="fa-solid fa-check text-black text-xs"></i>}
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                        </div>
-
-                        <div className="flex gap-3">
-                            <button onClick={() => setModulesModal({ ...modulesModal, isOpen: false })} className="flex-1 py-3 text-[10px] font-black uppercase text-white/30 hover:text-white transition-colors">Cancelar</button>
-                            <button onClick={handleUpdateModules} className="flex-1 bg-emerald-500 text-black py-3 rounded-xl text-[10px] font-black uppercase shadow-lg">Salvar</button>
-                        </div>
-                    </div>
-                </div>
-            )
-            }
         </div >
     );
 };

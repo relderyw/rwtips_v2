@@ -1,12 +1,19 @@
 
-import { HistoryMatch, LiveEvent, UpcomingMatch } from '../types';
-import { normalizeHistoryData } from './analyzer';
+import { HistoryMatch, LiveEvent, UpcomingMatch, WhizMatchTracker, WhizMatchTrackerRequest } from '../types';
+import { normalizeHistoryData, extractPlayerName, parseTeamAndPlayer } from './analyzer';
 
 const HISTORY_API_BASE = "/api/history";
 const LIVE_API_URL = "https://sb2frontend-altenar2.biahosted.com/api/widget/GetLiveEvents?culture=pt-BR&timezoneOffset=240&integration=estrelabet&deviceType=1&numFormat=en-GB&countryCode=BR&eventCount=0&sportId=0&catIds=1571,1594,1595,1597,1728,1750,1949,2020,2085";
 const SUPERBET_LIVE_URL = "/api/superbet-live";
 const SUPERBET_STRUCT_URL = "/api/superbet-struct";
 const API_BASE = "https://rwtips-r943.onrender.com";
+const WHIZ_LIVE_URL = "/api/whiz-matches";
+const WHIZ_TRACKER_URL = "/api/whiz-match-tracker";
+const WHIZ_TRACKER_REFRESH_MS = 15_000;
+
+let whizTrackerCache = new Map<string, WhizMatchTracker>();
+let whizTrackerCacheUpdatedAt = 0;
+let whizTrackerRequestInFlight: Promise<void> | null = null;
 
 const getAuthToken = () => {
     if (typeof window === 'undefined') return null;
@@ -17,82 +24,8 @@ const getAuthToken = () => {
     }
 };
 
-const extractPlayerName = (str: string): string => {
-    if (!str) return "";
-    
-    // Normalize string: Remove extra spaces and handle common variations
-    let cleanStr = str.trim();
-    
-    // 1. Check for "Team (Player)" or "(Player) Team" formats
-    const parenMatch = cleanStr.match(/(.*)\((.*?)\)/) || cleanStr.match(/\((.*?)\)(.*)/);
-    
-    const commonTeams = [
-        'Spain', 'France', 'Germany', 'Italy', 'Brazil', 'Argentina', 'Portugal', 'Netherlands', 'England', 'Belgium',
-        'Real Madrid', 'Barcelona', 'FC Bayern', 'Man City', 'Man Utd', 'Liverpool', 'PSG', 'Juventus', 'Arsenal', 'Chelsea',
-        'Borussia Dortmund', 'Bayer Leverkusen', 'Napoli', 'AC Milan', 'Inter', 'Inter de Milão', 'Atletico Madrid', 'Sevilla',
-        'Piemonte Calcio', 'Latium', 'Genoa', 'Roma', 'RB Leipzig', 'Real Sociedad', 'Athletic Club', 'Aston Villa', 'Spurs',
-        'PAOK', 'Benfica', 'Sporting', 'Porto', 'Ajax', 'Bayern de Munique', 'Bayer de Munique', 'Inglaterra', 'França', 'Espanha',
-        'Alemanha', 'Itália', 'Argentina', 'Holanda', 'Bélgica', 'Suíça', 'Escócia', 'Áustria', 'Grécia', 'Turquia',
-        'Borussia M\'gladbach', 'Eintracht Frankfurt', 'Wolfsburg', 'Werder Bremen', 'Everton', 'Lille', 'Monaco', 'Marseille', 'Lyon',
-        'ARG', 'BRA', 'FRA', 'ESP', 'GER', 'POR', 'NED', 'ENG', 'BEL', 'ITA', 'URY', 'CHL', 'COL'
-    ];
-    
-    const knownClubAcronyms = ['PSG', 'RMA', 'FCB', 'MCI', 'MUN', 'LIV', 'CHE', 'ARS', 'TOT', 'JUV', 'MIL', 'INT', 'NAP', 'BVB', 'ATM', 'BBM', 'SGE', 'WOB', 'EVR', 'LIL', 'ASM', 'OM', 'OL'];
-
-    if (parenMatch) {
-        // Find which part is likely the player
-        const parts = [parenMatch[1], parenMatch[2]].map(p => p ? p.trim() : "");
-        const part1 = parts[0];
-        const part2 = parts[1];
-        
-        if (!part1) return part2;
-        if (!part2) return part1;
-
-        const p1U = part1.toUpperCase();
-        const p2U = part2.toUpperCase();
-
-        // Heuristic 1: Common Team Names
-        if (commonTeams.some(t => p1U.includes(t.toUpperCase()))) return part2;
-        if (commonTeams.some(t => p2U.includes(t.toUpperCase()))) return part1;
-
-        // Heuristic 2: Acronyms
-        if (knownClubAcronyms.includes(p1U)) return part2;
-        if (knownClubAcronyms.includes(p2U)) return part1;
-
-        // Heuristic 3: Length (Players usually have shorter nicks than team names)
-        if (part1.length > part2.length + 5) return part2;
-        if (part2.length > part1.length + 5) return part1;
-
-        // Default: If it's "Team (Player)", return Player
-        return part2;
-    }
-    
-    // 2. Fallback for strings without parentheses (e.g., "PSG DANGERDIM77")
-    // Remove known team names
-    let isolated = cleanStr;
-    const teamWordsToRemove = [...commonTeams, ...knownClubAcronyms].sort((a, b) => b.length - a.length);
-    
-    for (const team of teamWordsToRemove) {
-        const regex = new RegExp(`\\b${team}\\b`, 'i');
-        if (regex.test(isolated)) {
-            isolated = isolated.replace(regex, '').trim();
-        }
-    }
-    
-    isolated = isolated.replace(/^[-·]+|[-·]+$/g, '').replace(/\s+/g, ' ').trim();
-    
-    if (isolated && isolated.length > 0 && isolated.length < cleanStr.length) {
-        return isolated;
-    }
-    
-    // 3. Last resort: Take the last word if it looks like a nick
-    const words = cleanStr.split(/\s+/);
-    if (words.length > 1) {
-        return words[words.length - 1];
-    }
-    
-    return cleanStr;
-};
+// Parsing de nome (time × jogador) centralizado em services/analyzer.ts
+// para tratar também sufixos como "(E)" de forma consistente com o histórico.
 
 export const loginDev3 = async (force: boolean = false): Promise<string | null> => {
     return "ok";
@@ -490,9 +423,152 @@ const fetchAltenarLiveGames = async (): Promise<LiveEvent[]> => {
     }
 };
 
-// === FUNC PRINCIPAL: combina Superbet (todos) + Altenar (Valhalla/Valkyrie) ===
+const formatWhizLabel = (value: unknown): string => {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    return value
+        .split('-')
+        .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+};
+
+interface WhizMatch {
+    id?: string | number;
+    name?: string;
+    service?: string;
+    serviceV2?: string;
+    sportTag?: string;
+    startAt?: number | string;
+    homeTeam?: { name?: string; logo?: { url?: string } };
+    awayTeam?: { name?: string; logo?: { url?: string } };
+    category?: { slug?: string };
+    tournament?: { slug?: string };
+}
+
+const fetchWhizTrackers = async (matches: WhizMatchTrackerRequest[]): Promise<Map<string, WhizMatchTracker>> => {
+    if (matches.length > 0 && Date.now() - whizTrackerCacheUpdatedAt >= WHIZ_TRACKER_REFRESH_MS && !whizTrackerRequestInFlight) {
+        whizTrackerCacheUpdatedAt = Date.now();
+        whizTrackerRequestInFlight = (async () => {
+            const response = await fetch(WHIZ_TRACKER_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({ matches })
+            });
+            if (!response.ok) {
+                throw new Error(`Whiz tracker API Error: ${response.status}`);
+            }
+
+            const data = await response.json() as { results?: WhizMatchTracker[] };
+            if (!Array.isArray(data.results)) {
+                throw new Error('Whiz tracker API returned an invalid response');
+            }
+            whizTrackerCache = new Map(data.results.map(tracker => [tracker.matchId, tracker]));
+        })().catch(error => {
+            console.warn('Whiz tracker unavailable; live matches will remain visible:', error);
+        }).finally(() => {
+            whizTrackerRequestInFlight = null;
+        });
+    }
+
+    if (whizTrackerRequestInFlight) await whizTrackerRequestInFlight;
+    return whizTrackerCache;
+};
+
+const parseWhizTimestamp = (value: WhizMatch['startAt']): number | undefined => {
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    if (typeof value !== 'string' || !value.trim()) return undefined;
+
+    const numericValue = Number(value);
+    if (Number.isFinite(numericValue)) return numericValue;
+
+    const parsedDate = Date.parse(value);
+    return Number.isNaN(parsedDate) ? undefined : Math.floor(parsedDate / 1000);
+};
+
+// === WHIZ LIVE API ===
+const fetchWhizLiveGames = async (): Promise<LiveEvent[]> => {
+    try {
+        const response = await fetch(WHIZ_LIVE_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+                service: 'live',
+                sportId: 18,
+                excludeSportType: 'polybet',
+                limit: 200
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`Whiz Live API Error: ${response.status}`);
+        }
+
+        const data = await response.json() as {
+            result?: { items?: WhizMatch[] };
+            items?: WhizMatch[];
+        };
+        const items = (data?.result?.items || data?.items || []).filter(
+            item => item.category?.slug?.trim().toLowerCase() === 'cyberfifa'
+        );
+        const trackerRequests = items.flatMap(item => {
+            const id = item.id === undefined || item.id === null ? '' : String(item.id);
+            return id && /^\d{1,20}$/.test(id)
+                ? [{ id }]
+                : [];
+        });
+        const trackers = await fetchWhizTrackers(trackerRequests);
+
+        return items.map((item, index): LiveEvent => {
+                const homeTeamFullName = item.homeTeam?.name || 'Time da casa';
+                const awayTeamFullName = item.awayTeam?.name || 'Time visitante';
+                const homeParsed = parseTeamAndPlayer(homeTeamFullName);
+                const awayParsed = parseTeamAndPlayer(awayTeamFullName);
+                const homeTeamName = homeParsed.team || homeTeamFullName.replace(/\(.*?\)/g, '').trim();
+                const awayTeamName = awayParsed.team || awayTeamFullName.replace(/\(.*?\)/g, '').trim();
+                const countryName = formatWhizLabel(item.category?.slug);
+                const tournamentName = formatWhizLabel(item.tournament?.slug);
+                const status = item.service || item.serviceV2 || 'live';
+                const leagueName = [countryName, tournamentName].filter(Boolean).join(' · ') || 'Futebol';
+                const id = item.id === undefined || item.id === null
+                    ? `${homeTeamFullName}-${awayTeamFullName}-${index}`
+                    : String(item.id);
+                const tracker = trackers.get(id);
+
+                return {
+                    id: `whiz-${id}`,
+                    leagueName,
+                    eventName: item.name || `${homeTeamFullName} vs ${awayTeamFullName}`,
+                    stage: tracker?.period || status.toUpperCase(),
+                    timer: { minute: tracker?.minute || 0, second: 0, formatted: tracker?.timeText || 'Ao Vivo' },
+                    score: tracker?.total || { home: 0, away: 0 },
+                    homePlayer: homeParsed.player || 'Jogador 1',
+                    awayPlayer: awayParsed.player || 'Jogador 2',
+                    homeTeamName,
+                    awayTeamName,
+                    homeTeamLogo: item.homeTeam?.logo?.url,
+                    awayTeamLogo: item.awayTeam?.logo?.url,
+                    countryName,
+                    tournamentName,
+                    matchStartAt: parseWhizTimestamp(item.startAt),
+                    isLive: true,
+                    bet365EventId: undefined,
+                    tracker
+                };
+            });
+    } catch (error) {
+        console.error("Whiz Live Error:", error);
+        return [];
+    }
+};
+
+// === FUNC PRINCIPAL: API Whiz como fonte principal, fontes antigas como fallback ===
 export const fetchLiveGames = async (): Promise<LiveEvent[]> => {
     try {
+        const whizGames = await fetchWhizLiveGames();
+        if (whizGames.length > 0) {
+            console.log(`📡 Live: ${whizGames.length} jogos futebol via API Whiz`);
+            return whizGames;
+        }
+
         const [superbetGames, altenarGames] = await Promise.allSettled([
             fetchSuperbetLiveGames(),
             fetchAltenarLiveGames()
@@ -500,8 +576,7 @@ export const fetchLiveGames = async (): Promise<LiveEvent[]> => {
 
         const sb = superbetGames.status === 'fulfilled' ? superbetGames.value : [];
         const alt = altenarGames.status === 'fulfilled' ? altenarGames.value : [];
-
-        console.log(`📡 Live: ${sb.length} jogos Superbet + ${alt.length} jogos Altenar (Valhalla/Valkyrie)`);
+        console.log(`📡 Live fallback: ${sb.length} Superbet + ${alt.length} Altenar`);
         return [...sb, ...alt];
     } catch (error) {
         console.error("Live Games Error:", error);

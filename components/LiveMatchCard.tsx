@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { LiveEvent, HistoryMatch } from '../types';
+import { LiveEvent, HistoryMatch, WhizOddsMarketGroup } from '../types';
 import {
   calculatePlayerStats, getLeagueInfo, calculateMetricProbability,
   normalize, calculateMatchDecisionScore, MatchDecisionScore
@@ -10,6 +10,39 @@ import {
 const createSlug = (text: string) =>
   text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-");
+
+const isSelectedOddsMarket = (name: string): boolean => {
+  const normalized = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/placar exato|resultado exato|exact score|correct score|handicap|dupla chance/.test(normalized)) return false;
+  return /resultado|vencedor|1x2|total|over|under|mais\/menos|ambos|ambas|btts|proximo gol|next goal|next to score/.test(normalized);
+};
+
+const formatOdds = (value: number): string =>
+  new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+
+// ── Logo do time com fallback visual (ausente ou URL inválida) ──
+const TeamLogo = ({ src, name, className }: { src?: string; name?: string; className?: string }) => {
+  const [failed, setFailed] = useState(false);
+  const label = (name || '').trim();
+  const initials = label
+    ? label.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
+    : '?';
+  const showImage = Boolean(src) && !failed;
+
+  return (
+    <div className={`relative flex items-center justify-center ${className || ''}`}>
+      {showImage ? (
+        <img src={src} alt={label || 'Time'} className="w-full h-full object-contain"
+          onError={() => setFailed(true)} />
+      ) : (
+        <div className="w-full h-full rounded-full flex items-center justify-center"
+          style={{ background: '#18181B', border: '1px solid #27272A' }}>
+          <span className="text-[10px] font-bold" style={{ color: '#71717A' }}>{initials}</span>
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface LiveMatchCardProps {
   match: LiveEvent;
@@ -208,6 +241,21 @@ const DualBar = ({ label, h, a }: { label: string; h: number; a: number }) => (
   </div>
 );
 
+const OddsMarketRow = ({ group }: { group: WhizOddsMarketGroup }) => (
+  <div className="rounded-lg px-2 py-1.5" style={{ background: '#000000', border: '1px solid #18181B' }}>
+    <p className="text-[8px] font-semibold mb-1" style={{ color: '#A1A1AA' }}>{group.name}</p>
+    <div className="grid grid-cols-2 gap-1">
+      {group.selections.map(selection => (
+        <div key={selection.id || `${selection.outcome || ''}-${selection.name}`} className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1"
+          style={{ background: '#09090B' }}>
+          <span className="text-[8px] truncate" style={{ color: '#E4E4E7' }}>{selection.name}</span>
+          <span className="text-[9px] font-bold tabular-nums shrink-0" style={{ color: '#34D399' }}>{formatOdds(selection.odds)}</span>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
 // ── Momentum tag ──
 const MomentumTag = ({ dir, name }: { dir: 'up' | 'stable' | 'down'; name: string }) => {
   const cfg = {
@@ -251,6 +299,12 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
 
   const S = LABEL_STYLE[mds.label];
   const isElite = mds.label === 'elite';
+  const oddsGroups = useMemo(
+    () => (match.tracker?.oddsGroups || []).filter(
+      (group: WhizOddsMarketGroup) => isSelectedOddsMarket(group.name) && group.selections.length > 0
+    ),
+    [match.tracker?.oddsGroups]
+  );
 
   const [scoreAnim, setScoreAnim] = useState(false);
   const prevScore = useRef(match.score);
@@ -299,7 +353,7 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
       }}>
 
       {/* ── MDS PANEL ── */}
-      <div className="mx-3 mt-3 rounded-xl p-3" style={{ background: '#09090B', border: `1px solid ${S.accentBorder}` }}>
+      <div className="mx-3 mt-3 order-3 rounded-xl p-3" style={{ background: '#09090B', border: `1px solid ${S.accentBorder}` }}>
 
         {/* Top row: label + help */}
         <div className="flex items-center justify-between mb-2.5">
@@ -407,7 +461,7 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
       </div>
 
       {/* ── Card Header ── */}
-      <div className="px-3.5 pt-2.5 pb-2 flex items-center justify-between" style={{ borderBottom: '1px solid #18181B' }}>
+      <div className="order-1 px-3.5 pt-2.5 pb-2 flex items-center justify-between" style={{ borderBottom: '1px solid #18181B' }}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 p-1.5" style={{ background: '#09090B', border: '1px solid #27272A' }}>
             <img src={leagueInfo.image} className="w-full h-full object-contain" alt="" />
@@ -418,7 +472,9 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
             </h4>
             <div className="flex items-center gap-1.5">
               <div className="w-1.5 h-1.5 rounded-full" style={{ background: leagueInfo.color }} />
-              <span className="text-[9px] font-medium truncate" style={{ color: '#A1A1AA' }}>{leagueInfo.name}</span>
+              <span className="text-[9px] font-medium truncate" style={{ color: '#A1A1AA' }}>
+                {match.countryName ? `${match.countryName} · ` : ''}{match.tournamentName || leagueInfo.name}
+              </span>
             </div>
           </div>
         </div>
@@ -431,20 +487,36 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
                 style={{ color: isPinned ? '#F59E0B' : '#E4E4E7' }} />
             </button>
           )}
-          <div className="px-2.5 py-1.5 rounded-lg" style={{ background: `${S.accent}10`, border: `1px solid ${S.accent}20` }}>
-            <span className="text-[10px] font-mono font-bold" style={{ color: S.accent }}>{match.timer.formatted}</span>
+          <div className="px-2.5 py-1.5 rounded-lg text-center" style={{ background: `${S.accent}10`, border: `1px solid ${S.accent}20` }}>
+            {match.tracker && (
+              <span className="flex items-center justify-center gap-1 text-[7px] font-bold uppercase tracking-wider mb-0.5" style={{ color: '#FB7185' }}>
+                <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: '#FB7185' }} />
+                Ao vivo
+              </span>
+            )}
+            <span className="text-[10px] font-mono font-bold" style={{ color: S.accent }}>
+              {match.tracker?.timeText || match.timer.formatted}
+            </span>
           </div>
         </div>
       </div>
 
-      <div className="p-3 flex flex-col gap-2.5 flex-1">
-
-        {/* ── Score section ── */}
-        <div className="flex items-center justify-between rounded-xl p-2.5" style={{ background: '#09090B', border: '1px solid #27272A' }}>
+      {/* ── Live scoreboard ── */}
+      <div className="mx-3 mt-3 order-2 rounded-xl p-3" style={{ background: '#09090B', border: `1px solid ${match.tracker ? `${S.accent}40` : '#27272A'}` }}>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[8px] font-bold uppercase tracking-widest" style={{ color: '#71717A' }}>Placar ao vivo</span>
+          {match.tracker && (
+            <span className="text-[8px] font-semibold tabular-nums" style={{ color: '#A1A1AA' }}>
+              {match.tracker.period}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-2">
           {/* Home */}
           <div className="text-center flex-1 min-w-0">
+            <TeamLogo src={match.homeTeamLogo} name={match.homeTeamName} className="w-9 h-9 mx-auto mb-1" />
             <p className="text-[8.5px] font-medium uppercase truncate mb-0.5" style={{ color: '#71717A' }}>{match.homeTeamName || '–'}</p>
-            <h3 className="text-[12px] font-semibold truncate mb-1" style={{ color: '#FFFFFF' }}>{match.homePlayer}</h3>
+            <h3 className="text-[13px] font-bold truncate mb-1" style={{ color: '#FFFFFF' }}>{match.homePlayer}</h3>
             {p1.lastMatches?.length >= 3 ? <FormDots results={p1.last5} stats={p1} /> : (
               <div className="mt-1 inline-block px-2 py-0.5 rounded-md" style={{ background: '#000000', border: '1px solid #27272A' }}>
                 <span className="text-[8.5px]" style={{ color: '#A1A1AA' }}>Poucos dados</span>
@@ -454,25 +526,41 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
 
           {/* Live Score */}
           <div className="flex flex-col items-center mx-2 shrink-0">
-            <div className={`px-4 py-2 rounded-xl text-center min-w-[72px] transition-all duration-300 ${scoreAnim ? 'scale-105' : ''}`}
+            <div className={`px-3 py-2 rounded-xl text-center min-w-[104px] transition-all duration-300 ${scoreAnim ? 'scale-105' : ''}`}
               style={{
                 background: '#000000',
                 border: `1px solid ${scoreAnim ? `${S.accent}60` : '#27272A'}`,
                 boxShadow: scoreAnim ? `0 0 16px ${S.accent}30` : 'none'
               }}>
-              <div className="flex items-center justify-center gap-1.5 text-3xl font-bold tabular-nums" style={{ color: '#FFFFFF' }}>
-                <span>{match.score.home}</span>
-                <span style={{ color: '#3F3F46' }}>–</span>
-                <span>{match.score.away}</span>
+              <div className="flex items-center justify-center gap-2 text-4xl font-bold tabular-nums leading-none" style={{ color: '#FFFFFF' }}>
+                {match.id.startsWith('whiz-') && !match.tracker ? (
+                  <span className="text-2xl tracking-widest" style={{ color: '#A1A1AA' }}>–</span>
+                ) : (
+                  <>
+                    <span>{match.score.home}</span>
+                    <span style={{ color: '#3F3F46' }}>–</span>
+                    <span>{match.score.away}</span>
+                  </>
+                )}
               </div>
-              <div className="text-[7.5px] font-medium uppercase tracking-widest mt-0.5" style={{ color: '#71717A' }}>AO VIVO</div>
+              {match.tracker ? (
+                <div className="mt-2 flex justify-center gap-2 text-[8px] font-medium tabular-nums whitespace-nowrap" style={{ color: '#A1A1AA' }}>
+                  <span>1T {match.tracker.firstHalf.home}–{match.tracker.firstHalf.away}</span>
+                  <span>2T {match.tracker.secondHalf.home}–{match.tracker.secondHalf.away}</span>
+                </div>
+              ) : (
+                <div className="text-[7.5px] font-medium uppercase tracking-widest mt-1" style={{ color: '#71717A' }}>
+                  {match.id.startsWith('whiz-') ? 'Buscando' : 'Ao vivo'}
+                </div>
+              )}
             </div>
           </div>
 
           {/* Away */}
           <div className="text-center flex-1 min-w-0">
+            <TeamLogo src={match.awayTeamLogo} name={match.awayTeamName} className="w-9 h-9 mx-auto mb-1" />
             <p className="text-[8.5px] font-medium uppercase truncate mb-0.5" style={{ color: '#71717A' }}>{match.awayTeamName || '–'}</p>
-            <h3 className="text-[12px] font-semibold truncate mb-1" style={{ color: '#FFFFFF' }}>{match.awayPlayer}</h3>
+            <h3 className="text-[13px] font-bold truncate mb-1" style={{ color: '#FFFFFF' }}>{match.awayPlayer}</h3>
             {p2.lastMatches?.length >= 3 ? <FormDots results={p2.last5} stats={p2} /> : (
               <div className="mt-1 inline-block px-2 py-0.5 rounded-md" style={{ background: '#000000', border: '1px solid #27272A' }}>
                 <span className="text-[8.5px]" style={{ color: '#A1A1AA' }}>Poucos dados</span>
@@ -480,7 +568,40 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
             )}
           </div>
         </div>
+      </div>
 
+      {/* ── Live odds ── */}
+      <div className="mx-3 mt-3 order-4 rounded-xl p-3" style={{ background: '#09090B', border: '1px solid #27272A' }}>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[8px] font-bold uppercase tracking-widest" style={{ color: '#A1A1AA' }}>Mercados e odds</span>
+          {match.tracker?.oddsUpdatedAt && (
+            <span className="text-[7px] tabular-nums" style={{ color: '#71717A' }}>
+              {new Date(match.tracker.oddsUpdatedAt).toLocaleTimeString('pt-BR')}
+            </span>
+          )}
+        </div>
+        {oddsGroups.length > 0 ? (
+          <div className="max-h-56 overflow-y-auto custom-scroll space-y-2">
+            {oddsGroups.map(group => (
+              <OddsMarketRow key={group.id} group={group} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-[9px]" style={{ color: '#71717A' }}>
+            {match.tracker?.oddsStatus === 'suspended'
+              ? 'Mercados temporariamente suspensos.'
+              : match.tracker?.oddsStatus === 'unconfigured'
+                ? 'Configure TOP_PARSER_EXTERNAL_PARTNER_ID para habilitar as odds.'
+                : match.tracker?.oddsStatus === 'unavailable'
+                  ? 'Odds indisponíveis no momento.'
+                  : match.tracker?.oddsStatus === 'available'
+                    ? 'Nenhum dos mercados selecionados está disponível.'
+                    : 'Buscando mercados e odds...'}
+          </p>
+        )}
+      </div>
+
+      <div className="p-3 order-4 flex flex-col gap-2.5 flex-1">
         {/* ── Metrics section ── */}
         <div className="rounded-xl p-2.5" style={{ background: '#09090B', border: '1px solid #27272A' }}>
           {/* Header */}

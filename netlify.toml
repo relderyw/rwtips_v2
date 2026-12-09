@@ -19,26 +19,6 @@
   status = 200
   force = true
 
-# Proxy for Gaming CDN (Evolution/Superbet game images)
-[[redirects]]
-  from = "/api/gaming-cdn/*"
-  to = "https://prod-cdn-gaming.freetls.fastly.net/:splat"
-  status = 200
-  force = true
-
-# Proxy for Superbet API
-[[redirects]]
-  from = "/api/superbet-gaming/*"
-  to = "https://superbet-gaming-production.global.ssl.fastly.net/:splat"
-  status = 200
-  force = true
-
-# Proxy for Superbet State (live casino roulette data)
-[[redirects]]
-  from = "/api/superbet-state"
-  to = "https://superbet-gaming-production.global.ssl.fastly.net/provider-socket/public/api/br/v2/state"
-  status = 200
-  force = true
 
 # Proxy for Estrela State (live lobby current-state)
 [[redirects]]

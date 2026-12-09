@@ -1,5 +1,7 @@
 import { Handler, HandlerEvent } from '@netlify/functions';
 import axios from 'axios';
+import { fetchWhizMatchTrackersOnce } from '../../services/whizMatchTracker';
+import type { WhizMatchTrackerRequest } from '../../types';
 
 const api = axios.create({
   baseURL: 'https://m2.sokkerpro.com',
@@ -35,46 +37,6 @@ export const handler: Handler = async (event: HandlerEvent) => {
       };
     }
   }
-  // Extract path relative to /api
-  // event.path will be something like "/.netlify/functions/api" or "/api/livescores" depending on rewrite
-  // We need to determine the target endpoint at m2.sokkerpro.com
-  
-  // The redirect in netlify.toml is: /api/* -> /.netlify/functions/api
-  // We need to support:
-  // 1. /api/livescores -> /livescores
-  // 2. /api/fixture/123 -> /fixture/123
-
-  // Simple parsing of the original URL from the event
-  // Netlify often passes the full path in event.path or via headers
-  
-  let targetPath = '';
-  
-  // Try to reconstruct the intended path from the event
-  // If the request was /api/livescores, we want /livescores
-  const pathParts = event.path.split('/');
-  
-  // Find where 'api' is and take everything after
-  // This is a robust way to handle both local and rewritten paths
-  const apiIndex = pathParts.indexOf('api');
-  
-  if (apiIndex !== -1 && apiIndex < pathParts.length - 1) {
-    targetPath = '/' + pathParts.slice(apiIndex + 1).join('/');
-  } else if (event.path.includes('.netlify/functions/api')) {
-      // In some cases (direct invoke), we might need query params or a different strategy,
-      // but usually the rewrite preserves the structure or we pass it as a query param if needed.
-      // However, for the standard rewrite /api/foo -> function, 
-      // let's look at the original Request URL if possible, or assume the client sends the path.
-      
-      // Let's rely on a query param if the path parsing failed, OR assume the last segment is the resource
-      // But standard way:
-      // If we request /api/livescores, path might be /.netlify/functions/api/livescores
-      
-      const functionIndex = pathParts.indexOf('api'); // matches functions/api
-       if (functionIndex !== -1 && functionIndex < pathParts.length - 1) {
-            targetPath = '/' + pathParts.slice(functionIndex + 1).join('/');
-       }
-  }
-
   if (event.httpMethod === 'OPTIONS') {
     return {
       statusCode: 200,
@@ -87,16 +49,159 @@ export const handler: Handler = async (event: HandlerEvent) => {
     };
   }
 
-  // Fallback: If we can't detect path, check if it's livescores or fixture based on typical usage
-  // Ideally, we'd log this to see what Netlify actually sends.
-  
-  // ADAPTATION: To make this robust, let's look for known segments
-  if (event.path.includes('livescores')) {
-    targetPath = '/livescores';
-  } else if (event.path.includes('fixture')) {
-      const match = event.path.match(/fixture\/(\d+)/);
-      if (match) {
-          targetPath = `/fixture/${match[1]}`;
+  if (event.path.includes('whiz-match-tracker')) {
+      if (event.httpMethod !== 'POST') {
+          return {
+              statusCode: 405,
+              headers: {
+                  'Content-Type': 'application/json',
+                  'Allow': 'POST, OPTIONS',
+                  'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+              },
+              body: JSON.stringify({ error: 'Method not allowed' }),
+          };
+      }
+
+      let payload: unknown;
+      try {
+          payload = event.body ? JSON.parse(event.body) : null;
+      } catch {
+          return {
+              statusCode: 400,
+              headers: {
+                  'Content-Type': 'application/json',
+                  'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+              },
+              body: JSON.stringify({ error: 'Invalid JSON body' }),
+          };
+      }
+
+      try {
+          if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { matches?: unknown }).matches)) {
+              return {
+                  statusCode: 400,
+                  headers: {
+                      'Content-Type': 'application/json',
+                      'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+                  },
+                  body: JSON.stringify({ error: 'Expected a matches array.' }),
+              };
+          }
+
+          const matches = (payload as { matches: unknown[] }).matches;
+          const isTrackerRequest = (match: unknown): match is WhizMatchTrackerRequest => {
+              if (!match || typeof match !== 'object') return false;
+              const id = (match as { id?: unknown }).id;
+              const numericId = typeof id === 'string' ? Number(id) : Number.NaN;
+              return typeof id === 'string'
+                  && /^\d{1,15}$/.test(id)
+                  && Number.isSafeInteger(numericId)
+                  && numericId > 0;
+          };
+          const validMatches = matches.filter(isTrackerRequest);
+          if (matches.length > 100 || validMatches.length !== matches.length) {
+              return {
+                  statusCode: 400,
+                  headers: {
+                      'Content-Type': 'application/json',
+                      'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+                  },
+                  body: JSON.stringify({ error: 'Expected at most 100 matches with safe numeric ids.' }),
+              };
+          }
+
+          const snapshot = await fetchWhizMatchTrackersOnce(validMatches);
+          return {
+              statusCode: 200,
+              headers: {
+                  'Content-Type': 'application/json',
+                  'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+                  'Cache-Control': 'no-store'
+              },
+              body: JSON.stringify(snapshot),
+          };
+      } catch (error: unknown) {
+          const details = error instanceof Error ? error.message : 'Unknown tracker error';
+          console.error('[Whiz tracker] Failed to read match snapshots:', details);
+          return {
+              statusCode: 502,
+              headers: {
+                  'Content-Type': 'application/json',
+                  'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+              },
+              body: JSON.stringify({ error: 'Failed to fetch Whiz match trackers', details }),
+          };
+      }
+  } else if (event.path.includes('whiz-matches')) {
+      if (event.httpMethod !== 'POST') {
+          return {
+              statusCode: 405,
+              headers: {
+                  'Content-Type': 'application/json',
+                  'Allow': 'POST, OPTIONS',
+                  'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+              },
+              body: JSON.stringify({ error: 'Method not allowed' }),
+          };
+      }
+
+      let payload: any = { limit: 1000 };
+      if (event.body) {
+          try {
+              payload = JSON.parse(event.body);
+          } catch {
+              return {
+                  statusCode: 400,
+                  headers: {
+                      'Content-Type': 'application/json',
+                      'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+                  },
+                  body: JSON.stringify({ error: 'Invalid JSON body' }),
+              };
+          }
+      }
+
+      if (typeof payload.limit !== 'number') payload.limit = 1000;
+      payload.limit = Math.min(Math.max(payload.limit, 1), 1000);
+
+      try {
+          const response = await axios.post(
+              'https://api-gateway.whiz-wereshark.com/matches/get-many',
+              payload,
+              {
+                  headers: {
+                      'Accept': 'application/json',
+                      'Content-Type': 'application/json',
+                      'x-external-partner-id': process.env.WHIZ_EXTERNAL_PARTNER_ID || '9702787e-190c-42fa-83ba-c2ca7b278e0f',
+                      'x-lang': 'pt-BR',
+                      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                  },
+                  timeout: 10000
+              }
+          );
+
+          return {
+              statusCode: 200,
+              headers: {
+                  'Content-Type': 'application/json',
+                  'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+                  'Cache-Control': 'no-store'
+              },
+              body: JSON.stringify(response.data),
+          };
+      } catch (error: any) {
+          console.error('[Proxy Error] Whiz matches:', error.message);
+          return {
+              statusCode: error.response?.status || 502,
+              headers: {
+                  'Content-Type': 'application/json',
+                  'Access-Control-Allow-Origin': FRONTEND_ORIGIN,
+              },
+              body: JSON.stringify({
+                  error: 'Failed to fetch Whiz live matches',
+                  details: error.message
+              }),
+          };
       }
   } else if (event.path.includes('sensor-matches')) {
       // Direct call to SensorFIFA API from Netlify Function

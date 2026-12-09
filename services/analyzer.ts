@@ -190,39 +190,76 @@ const LEAGUE_NAME_MAPPING: Record<string, string> = {
     "Adriatic League": "Esoccer Adriatic League"
 };
 
+// === PARSING DE NOME (TIME × JOGADOR) ===
+// Fonte única para separar "Time (Jogador)" também em nomes como "Arsenal (RedDevil) (E)".
+const COMMON_TEAMS = [
+    'Spain', 'France', 'Germany', 'Italy', 'Brazil', 'Argentina', 'Portugal', 'Netherlands', 'England', 'Belgium',
+    'Real Madrid', 'Barcelona', 'FC Bayern', 'Man City', 'Man Utd', 'Liverpool', 'PSG', 'Juventus', 'Arsenal', 'Chelsea',
+    'Borussia Dortmund', 'Bayer Leverkusen', 'Napoli', 'AC Milan', 'Inter', 'Inter de Milão', 'Atletico Madrid', 'Sevilla',
+    'Piemonte Calcio', 'Latium', 'Genoa', 'Roma', 'RB Leipzig', 'Real Sociedad', 'Athletic Club', 'Aston Villa', 'Spurs',
+    'PAOK', 'Benfica', 'Sporting', 'Porto', 'Ajax', 'Bayern de Munique', 'Bayer de Munique', 'Inglaterra', 'França', 'Espanha',
+    'Alemanha', 'Itália', 'Holanda', 'Bélgica', 'Suíça', 'Escócia', 'Áustria', 'Grécia', 'Turquia',
+    'Borussia M\'gladbach', 'Eintracht Frankfurt', 'Wolfsburg', 'Werder Bremen', 'Everton', 'Lille', 'Monaco', 'Marseille', 'Lyon',
+    'ARG', 'BRA', 'FRA', 'ESP', 'GER', 'POR', 'NED', 'ENG', 'BEL', 'ITA', 'URY', 'CHL', 'COL',
+    'República Checa', 'Países Baixos', 'Marrocos', 'Noruega', 'Brasil', 'Atlanta United', 'FC New York', 'Sassuolo'
+];
+const KNOWN_CLUB_ACRONYMS = ['PSG', 'RMA', 'FCB', 'MCI', 'MUN', 'LIV', 'CHE', 'ARS', 'TOT', 'JUV', 'MIL', 'INT', 'NAP', 'BVB', 'ATM', 'BBM', 'SGE', 'WOB', 'EVR', 'LIL', 'ASM', 'OM', 'OL'];
+
+// Remove sufixos de marcação como "(E)" sem confundi-los com o nick do jogador.
+const stripTrailingQualifiers = (value: string): string => {
+    let result = value.trim();
+    for (let i = 0; i < 4; i += 1) {
+        const match = result.match(/\s*\(\s*[A-Za-z]\s*\)\s*$/);
+        if (!match || match.index === undefined) break;
+        const withoutQualifier = result.slice(0, match.index).trim();
+        // Só remove se ainda existir outro grupo "(...)" com o nick, preservando casos como "Brasil (OG)".
+        if (!withoutQualifier.includes('(')) break;
+        result = withoutQualifier;
+    }
+    return result;
+};
+
+export const parseTeamAndPlayer = (raw: string): { team: string; player: string } => {
+    const source = typeof raw === 'string' ? stripTrailingQualifiers(raw) : '';
+    if (!source) return { team: '', player: '' };
+
+    const lastOpen = source.lastIndexOf('(');
+    const lastClose = source.lastIndexOf(')');
+    if (lastOpen !== -1 && lastClose > lastOpen) {
+        const part1 = source.slice(0, lastOpen).trim();
+        const part2 = source.slice(lastOpen + 1, lastClose).trim();
+        if (!part1) return { team: '', player: part2 };
+        if (!part2) return { team: part1, player: '' };
+
+        const p1 = part1.toUpperCase();
+        const p2 = part2.toUpperCase();
+        const p1IsTeam = COMMON_TEAMS.some(team => p1.includes(team.toUpperCase())) || KNOWN_CLUB_ACRONYMS.includes(p1);
+        const p2IsTeam = COMMON_TEAMS.some(team => p2.includes(team.toUpperCase())) || KNOWN_CLUB_ACRONYMS.includes(p2);
+        if (p2IsTeam && !p1IsTeam) return { team: part2, player: part1 };
+        // Padrão predominante na API: "Time (Jogador)".
+        return { team: part1, player: part2 };
+    }
+
+    // Sem parênteses: remove nomes de times conhecidos para isolar o nick.
+    let isolated = source;
+    const teamWords = [...COMMON_TEAMS, ...KNOWN_CLUB_ACRONYMS].sort((a, b) => b.length - a.length);
+    for (const team of teamWords) {
+        const regex = new RegExp(`\\b${team.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+        if (regex.test(isolated)) isolated = isolated.replace(regex, '').trim();
+    }
+    isolated = isolated.replace(/^[-·]+|[-·]+$/g, '').replace(/\s+/g, ' ').trim();
+    if (isolated && isolated.length < source.length) return { team: '', player: isolated };
+    const words = source.split(/\s+/);
+    return { team: '', player: words.length > 1 ? words[words.length - 1] : source };
+};
+
+export const extractPlayerName = (raw: string): string => parseTeamAndPlayer(raw).player;
+
 // === DATA NORMALIZATION ===
 // Converts API response format (FinishedGame) to internal format (HistoryMatch)
 export const normalizeHistoryData = (apiData: any): HistoryMatch[] => {
     if (!apiData) return [];
-    
-    // Helper function to extract player name from "Team (PlayerName)" format
-    const extractPlayerName = (str: string): string => {
-        if (!str) return "";
-        // Greedy match on the first part to capture the last parenthesis as the player nickname
-        const parenMatch = str.match(/(.*)\((.*?)\)/);
-        if (parenMatch) {
-            const part1 = parenMatch[1].trim();
-            const part2 = parenMatch[2].trim();
-            const isPart1Caps = /^[A-Z0-9\s]+$/.test(part1) && part1.length > 1;
-            const isPart2Caps = /^[A-Z0-9\s]+$/.test(part2) && part2.length > 1;
-            if (isPart2Caps && !isPart1Caps) return part2;
-            if (isPart1Caps && !isPart2Caps) return part1;
-            const commonTeams = [
-                'Spain', 'France', 'Germany', 'Italy', 'Brazil', 'Argentina', 'Portugal', 'Netherlands', 'England', 'Belgium',
-                'Real Madrid', 'Barcelona', 'FC Bayern', 'Man City', 'Man Utd', 'Liverpool', 'PSG', 'Juventus', 'Arsenal', 'Chelsea',
-                'Borussia Dortmund', 'Bayer Leverkusen', 'Napoli', 'AC Milan', 'Inter', 'Inter de Milão', 'Atletico Madrid', 'Sevilla',
-                'Piemonte Calcio', 'Latium', 'Genoa', 'Roma', 'RB Leipzig', 'Real Sociedad', 'Athletic Club', 'Aston Villa', 'Spurs',
-                'PAOK', 'Benfica', 'Sporting', 'Porto', 'Ajax', 'Bayern de Munique', 'Bayer de Munique', 'Inglaterra', 'França', 'Espanha',
-                'Alemanha', 'Itália', 'Argentina', 'Holanda', 'Bélgica', 'Suíça', 'Escócia', 'Áustria', 'Grécia', 'Turquia',
-                'ARG', 'BRA', 'FRA', 'ESP', 'GER', 'POR', 'NED', 'ENG', 'BEL', 'ITA', 'URY', 'CHL', 'COL'
-            ];
-            if (commonTeams.some(t => part1.includes(t))) return part2;
-            if (commonTeams.some(t => part2.includes(t))) return part1;
-            return part2;
-        }
-        return str.trim();
-    };
-    
+
     // Handle different API response structures
     let games: any[] = [];
     if (Array.isArray(apiData)) {

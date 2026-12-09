@@ -8,6 +8,8 @@ import * as cheerio from 'cheerio';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import 'dotenv/config';
+import { subscribeWhizMatchTrackers } from './services/whizMatchTracker';
+import type { WhizMatchTrackerRequest } from './types';
 
 // Configurações
 let API_BASE = process.env.API_BASE || "https://rwtips-r943.onrender.com";
@@ -68,6 +70,40 @@ app.use(express.urlencoded({ limit: '10mb', extended: true }));
 app.use((req, res, next) => {
     console.log(`[DEBUG] ${req.method} ${req.url}`);
     next();
+});
+
+const whizTrackerLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 30,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Too many tracker requests; try again shortly.' }
+});
+
+app.post('/api/whiz-match-tracker', whizTrackerLimiter, (req, res) => {
+    const matches = req.body?.matches;
+    if (!Array.isArray(matches) || matches.length > 100) {
+        return res.status(400).json({ error: 'Expected a matches array containing at most 100 matches.' });
+    }
+
+    const isTrackerRequest = (match: unknown): match is WhizMatchTrackerRequest => {
+        if (!match || typeof match !== 'object') return false;
+        const candidate = match as WhizMatchTrackerRequest;
+        const numericId = Number(candidate.id);
+        return typeof candidate.id === 'string'
+            && /^\d{1,20}$/.test(candidate.id)
+            && Number.isSafeInteger(numericId)
+            && numericId > 0;
+    };
+    const validMatches = matches.filter(isTrackerRequest);
+
+    if (validMatches.length !== matches.length) {
+        return res.status(400).json({ error: 'Each match must have a safe numeric id.' });
+    }
+
+    const snapshot = subscribeWhizMatchTrackers(validMatches);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(snapshot);
 });
 
 // Endpoint de teste rápido para conferir se o servidor atualizou
@@ -477,64 +513,6 @@ app.get('/api/f-team-tournaments', async (req, res) => {
         res.status(500).json({ error: "Failed to fetch team tournaments" });
     }
 });
-// ------------------------------------------------------
-// --- NOVAS ROTAS PARA MÓDULO LIVE (SOKKERPRO) ---
-// Proxy para LiveScores
-    app.get('/api/livescores', async (req, res) => {
-    try {
-        console.log('[API] Buscando LiveScores de m2.sokkerpro.com');
-        const response = await axios.get('https://m2.sokkerpro.com/livescores', {
-            headers: { 
-                'Accept': 'application/json, text/plain, */*',
-                'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
-                'Referer': 'https://sokkerpro.com/',
-                'Origin': 'https://sokkerpro.com',
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 OPR/125.0.0.0',
-                'sec-ch-ua': '"Opera Air";v="125", "Not?A_Brand";v="8", "Chromium";v="141"',
-                'sec-ch-ua-mobile': '?0',
-                'sec-ch-ua-platform': '"Windows"',
-                'sec-fetch-dest': 'empty',
-                'sec-fetch-mode': 'cors',
-                'sec-fetch-site': 'same-site'
-            },
-            responseType: 'json'
-        });
-        res.json(response.data);
-    } catch (error) {
-        console.error('[API] Erro em /api/livescores:', error);
-        res.status(500).json({ error: 'Erro ao buscar livescores' });
-    }
-});
-
-// Proxy para Fixture Details
-app.get('/api/fixture/:id', async (req, res) => {
-    try {
-        const { id } = req.params;
-        console.log(`[API] Buscando detalhes da partida ${id}`);
-        const response = await axios.get(`https://m2.sokkerpro.com/fixture/${id}`, {
-            headers: { 
-                'Accept': 'application/json, text/plain, */*',
-                'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
-                'Referer': 'https://sokkerpro.com/',
-                'Origin': 'https://sokkerpro.com',
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36 OPR/125.0.0.0',
-                'sec-ch-ua': '"Opera Air";v="125", "Not?A_Brand";v="8", "Chromium";v="141"',
-                'sec-ch-ua-mobile': '?0',
-                'sec-ch-ua-platform': '"Windows"',
-                'sec-fetch-dest': 'empty',
-                'sec-fetch-mode': 'cors',
-                'sec-fetch-site': 'same-site'
-            },
-            responseType: 'json'
-        });
-        res.json(response.data);
-    } catch (error) {
-        console.error(`[API] Erro em /api/fixture/${req.params.id}:`, error);
-        res.status(500).json({ error: 'Erro ao buscar detalhes da partida' });
-    }
-});
-
-
 // ------------------------------------------------------
 
 const server = app.listen(Number(PORT), '0.0.0.0', () => {

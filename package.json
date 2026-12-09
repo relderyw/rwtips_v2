@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "test": "tsx --test services/liveMatch.test.ts",
     "start": "tsx server-bot.ts",
     "bot": "tsx --no-cache server-bot.ts",
     "build:bot": "tsc server-bot.ts --outDir dist --module ESNext --target ESNext --moduleResolution node --allowJs --skipLibCheck --esModuleInterop"
@@ -63,6 +64,7 @@
     "react-day-picker": "^9.13.0",
     "react-hook-form": "^7.71.1",
     "react-resizable-panels": "^4.4.1",
+    "socket.io-client": "^4.8.4",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.4.0",
     "tsx": "^4.19.2",

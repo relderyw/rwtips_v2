@@ -10,12 +10,8 @@ import { LoginScreen } from './components/LoginScreen';
 import { AdminPanel } from './components/AdminPanel';
 import { checkSession, logout as firebaseLogout, auth, db, firebaseInstance } from './services/firebase';
 import { BankrollManager } from './components/Bankroll/BankrollManager';
-import { NBADashboard } from './components/NBA/NBADashboard';
-import { ModuleSelector } from './components/ModuleSelector';
-import LiveModule from './components/LIVE/LiveModule';
 import { FifaAnalyticsDashboard } from './components/FifaAnalyticsDashboard';
 import { UpcomingGames } from './components/UpcomingGames';
-import { RouletteDashboard } from './components/Roulette/RouletteDashboard';
 
 interface GoalNotification {
   id: string;
@@ -36,6 +32,20 @@ const STRATEGY_DESCRIPTIONS: Record<string, string> = {
   fora_engine_pro: "FORA ENGINE PRO: Visitante com ataque massivo vs Mandante com sistema defensivo vulnerável.",
   top_clash: "ELITE CLASH: Confronto de alto nível onde ambos os jogadores possuem taxa de vitória acima de 50%."
 };
+
+const isCyberfifaEvent = (event: LiveEvent) =>
+  event.countryName?.trim().toLowerCase() === 'cyberfifa';
+
+const getLiveLeagueName = (event: LiveEvent) =>
+  isCyberfifaEvent(event) ? event.leagueName : getLeagueInfo(event.leagueName).name;
+
+const isAllowedLiveLeague = (event: LiveEvent) =>
+  isCyberfifaEvent(event) || ALLOWED_LEAGUES.includes(getLeagueInfo(event.leagueName).name);
+
+const getLeagueDisplayName = (leagueName: string) =>
+  leagueName.trim().toLowerCase().startsWith('cyberfifa ·')
+    ? leagueName
+    : getLeagueInfo(leagueName).name;
 
 const GoalToast: React.FC<{ notification: GoalNotification; onClose: (id: string) => void }> = ({ notification, onClose }) => {
   const [progress, setProgress] = useState(100);
@@ -104,7 +114,7 @@ const App: React.FC = () => {
   const [isAdminView, setIsAdminView] = useState(false);
   const [activeMainTab, setActiveMainTab] = useState<'radar' | 'results' | 'upcoming' | 'bankroll' | 'analytics' | 'nba'>('radar');
   const [radarSortMode, setRadarSortMode] = useState<'league' | 'score'>('score');
-  const [selectedModule, setSelectedModule] = useState<'fifa' | 'futebol' | 'basquete' | 'roletas' | null>(null);
+  const [selectedModule] = useState<'fifa'>('fifa');
   const [history, setHistory] = useState<HistoryMatch[]>([]);
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
   const [filter, setFilter] = useState<string>('all');
@@ -138,7 +148,6 @@ const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [resultsSearch, setResultsSearch] = useState('');
   const [resultsLeague, setResultsLeague] = useState('all');
-  const [allowedModules, setAllowedModules] = useState<string[]>(['fifa', 'futebol', 'basquete', 'roletas']);
   const historyRef = useRef<HTMLDivElement>(null);
 
   const prevScores = useRef<Record<string, string>>({});
@@ -195,11 +204,6 @@ const App: React.FC = () => {
             const data = doc.data();
             const localSessionId = localStorage.getItem('activeSessionId');
 
-            // Atualiza módulos permitidos
-            if (data.allowedModules) {
-              setAllowedModules(data.allowedModules);
-            }
-
             if (data.activeSessionId && localSessionId && data.activeSessionId !== localSessionId) {
               alert("Detectamos um novo acesso à sua conta em outro dispositivo. Esta sessão será encerrada.");
               handleLogout();
@@ -240,7 +244,11 @@ const App: React.FC = () => {
       setLiveEvents(live || []);
       setLastSyncTime(formatTimeStr(new Date()));
       if (live) {
-        live.forEach(g => prevScores.current[g.id] = `${g.score.home}-${g.score.away}`);
+        live.forEach(g => {
+          prevScores.current[g.id] = g.id.startsWith('whiz-') && !g.tracker
+            ? ''
+            : `${g.score.home}-${g.score.away}`;
+        });
       }
     } catch (err) {
       console.error("RW TIPS: Erro inicial:", err);
@@ -262,7 +270,14 @@ const App: React.FC = () => {
           if (live) {
             live.forEach(g => {
               const currentScore = `${g.score.home}-${g.score.away}`;
-              if (prevScores.current[g.id] !== undefined && prevScores.current[g.id] !== currentScore) {
+              const isWhizWithoutTracker = g.id.startsWith('whiz-') && !g.tracker;
+              if (isWhizWithoutTracker) {
+                if (prevScores.current[g.id] === undefined) prevScores.current[g.id] = '';
+                return;
+              }
+              if (prevScores.current[g.id] !== undefined
+                && prevScores.current[g.id] !== ''
+                && prevScores.current[g.id] !== currentScore) {
                 const newNotif = {
                   id: `${g.id}-${Date.now()}`,
                   match: `${g.homePlayer} vs ${g.awayPlayer}`,
@@ -356,7 +371,10 @@ const App: React.FC = () => {
     analyzed.forEach(item => {
       const p1 = normalize(item.event.homePlayer);
       const p2 = normalize(item.event.awayPlayer);
-      const sig = [p1, p2].sort().join('|');
+      const playersSignature = [p1, p2].sort().join('|');
+      const sig = isCyberfifaEvent(item.event)
+        ? `${playersSignature}|${item.event.leagueName.toLowerCase()}`
+        : playersSignature;
 
       if (!seen.has(sig)) {
         unique.push(item);
@@ -371,8 +389,8 @@ const App: React.FC = () => {
     const leagues = new Set<string>();
     // No Radar (fifa)
     analyzedLive.forEach(item => {
-      const normalized = getLeagueInfo(item.event.leagueName).name;
-      if (ALLOWED_LEAGUES.includes(normalized)) {
+      const normalized = getLiveLeagueName(item.event);
+      if (isAllowedLiveLeague(item.event)) {
         leagues.add(normalized);
       }
     });
@@ -423,8 +441,8 @@ const App: React.FC = () => {
     const baseAnalyzed = analyzedLive.filter(({ event }) => {
       const matchesSearch = event.homePlayer.toLowerCase().includes(searchQuery.toLowerCase()) ||
         event.awayPlayer.toLowerCase().includes(searchQuery.toLowerCase());
-      const leagueNormalized = getLeagueInfo(event.leagueName).name;
-      const isAllowed = ALLOWED_LEAGUES.includes(leagueNormalized);
+      const leagueNormalized = getLiveLeagueName(event);
+      const isAllowed = isAllowedLiveLeague(event);
       const matchesLeague = selectedLeague === 'all' || leagueNormalized === selectedLeague;
       return matchesSearch && matchesLeague && isAllowed;
     });
@@ -444,8 +462,8 @@ const App: React.FC = () => {
         const matchesSearch = event.homePlayer.toLowerCase().includes(searchQuery.toLowerCase()) ||
           event.awayPlayer.toLowerCase().includes(searchQuery.toLowerCase());
         const matchesFilter = filter === 'all' || potential === filter;
-        const leagueNormalized = getLeagueInfo(event.leagueName).name;
-        const isAllowed = ALLOWED_LEAGUES.includes(leagueNormalized);
+        const leagueNormalized = getLiveLeagueName(event);
+        const isAllowed = isAllowedLiveLeague(event);
         const matchesLeague = selectedLeague === 'all' || leagueNormalized === selectedLeague;
         return matchesSearch && matchesFilter && matchesLeague && isAllowed;
       })
@@ -461,8 +479,7 @@ const App: React.FC = () => {
     filteredLive.forEach(item => {
       if (pinnedMatchIds.includes(item.event.id)) return;
       
-      // Use normalized league name to avoid duplicates
-      const normalizedLeagueName = getLeagueInfo(item.event.leagueName).name;
+      const normalizedLeagueName = getLiveLeagueName(item.event);
       if (!groups[normalizedLeagueName]) groups[normalizedLeagueName] = [];
       groups[normalizedLeagueName].push(item);
     });
@@ -518,7 +535,6 @@ const App: React.FC = () => {
     prevScores.current = {};
     localStorage.removeItem('activeSessionId');
     sessionStorage.removeItem('userRole');
-    setSelectedModule(null);
     await firebaseLogout();
   };
 
@@ -527,11 +543,10 @@ const App: React.FC = () => {
 
       {!isLoggedIn && !isAdminView && <LoginScreen onLoginSuccess={handleLoginSuccess} />}
 
-      {isLoggedIn && !selectedModule && !isAdminView && <ModuleSelector onSelect={setSelectedModule} allowedModules={allowedModules} onAdminClick={isAdmin ? () => setIsAdminView(true) : undefined} onLogout={handleLogout} />}
       {isAdminView && <AdminPanel onClose={() => setIsAdminView(false)} />}
 
 
-      <div className={`${(!isLoggedIn || (isLoggedIn && !selectedModule) || isAdminView) ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'} transition-all duration-700`}>
+      <div className={`${(!isLoggedIn || isAdminView) ? 'opacity-0 scale-95 pointer-events-none' : 'opacity-100 scale-100'} transition-all duration-700`}>
         <div className="fixed top-6 right-6 z-[6000] flex flex-col gap-4 pointer-events-none">
           {notifications.map(n => (
             // Só mostra notificação se estiver no FIFA
@@ -552,14 +567,6 @@ const App: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-6">
-              <button
-                onClick={() => setSelectedModule(null)}
-                className="px-4 py-2.5 bg-[#111115] border border-[#25252a] rounded-xl text-[11px] font-black uppercase tracking-wider text-[#71717a] hover:text-white hover:border-[#3f3f46] hover:bg-[#1c1c21] transition-all flex items-center gap-2 shadow-[0_4px_12px_rgba(0,0,0,0.2)]"
-              >
-                <i className="fa-solid fa-layer-group text-green-500 text-sm"></i>
-                Módulos
-              </button>
-
               <nav className="flex items-center bg-[#111115] p-1.5 rounded-2xl border border-[#25252a] shadow-[0_4px_20px_rgba(0,0,0,0.3)]">
                 {selectedModule === 'fifa' && (
                   <>
@@ -607,9 +614,7 @@ const App: React.FC = () => {
             </div>
           ) : (
             <>
-              {selectedModule === 'roletas' ? (
-                 <RouletteDashboard />
-              ) : selectedModule === 'fifa' ? (
+              {selectedModule === 'fifa' ? (
                 <>
                   {activeMainTab === 'radar' ? (
                     <>
@@ -633,7 +638,7 @@ const App: React.FC = () => {
                             >
                               <option value="all">🌐 TODAS AS LIGAS</option>
                               {availableLeagues.map(l => (
-                                <option key={l} value={l}>{getLeagueInfo(l).name}</option>
+                                <option key={l} value={l}>{getLeagueDisplayName(l)}</option>
                               ))}
                             </select>
                             <i className="fa-solid fa-chevron-down absolute right-6 top-1/2 -translate-y-1/2 text-white/10 pointer-events-none"></i>
@@ -780,7 +785,7 @@ const App: React.FC = () => {
                                   const lInfo = getLeagueInfo(leagueName);
                                   // Default is to show just the compact gauge (collapsed view)
                                   const isExpanded = collapsedLeagues.includes(leagueName);
-                                  const stats = leagueStats.find(s => s.leagueName === leagueName);
+                                  const stats = leagueStats.find(s => s.leagueName === getLeagueInfo(leagueName).name);
                                   let overAvg = 0;
                                   if (stats) {
                                      overAvg = (stats.metrics.ht15 + stats.metrics.htBtts + stats.metrics.ft25 + stats.metrics.ft35 + stats.metrics.ftBtts) / 5;
@@ -797,7 +802,7 @@ const App: React.FC = () => {
                                       <div className="flex items-center justify-between pointer-events-none relative z-10 w-full mb-4">
                                          <div className="flex items-center gap-2 max-w-[80%]">
                                             <div className="w-1.5 h-3 rounded-full mt-0.5" style={{ backgroundColor: '#39D353' }}></div>
-                                            <h3 className="text-xs font-semibold uppercase tracking-tight truncate" style={{color: '#F0F0F4'}}>{lInfo.name}</h3>
+                                            <h3 className="text-xs font-semibold uppercase tracking-tight truncate" style={{color: '#F0F0F4'}}>{getLeagueDisplayName(leagueName)}</h3>
                                          </div>
                                          <div className="flex items-center gap-3">
                                            <div className={`w-2 h-2 rounded-full ${overAvg >= 70 ? 'bg-emerald-500' : overAvg >= 50 ? 'bg-green-500' : 'bg-red-500'}`}></div>
@@ -889,7 +894,7 @@ const App: React.FC = () => {
                              <section key={`matches-${leagueName}`} className="space-y-5">
                                <div className="flex items-center gap-4 pb-3 px-2" style={{ borderBottom: '1px solid #1E1E28' }}>
                                  <div className="w-1.5 h-5 rounded-full" style={{ backgroundColor: '#39D353' }}></div>
-                                 <h3 className="text-sm font-semibold uppercase tracking-tight" style={{ color: '#F0F0F4' }}>{lInfo.name}</h3>
+                                 <h3 className="text-sm font-semibold uppercase tracking-tight" style={{ color: '#F0F0F4' }}>{getLeagueDisplayName(leagueName)}</h3>
                                  <div className="h-4 w-px mx-2" style={{ background: '#1E1E28' }}></div>
                                  <span className="text-[9px] font-medium uppercase tracking-wider" style={{ color: '#8888A0' }}>{matches.length} CONFRONTOS ATIVOS</span>
                                </div>
@@ -1114,15 +1119,6 @@ const App: React.FC = () => {
                     <FifaAnalyticsDashboard history={history} />
                   ) : null}
                 </>
-              ) : selectedModule === 'futebol' ? (
-                <div className="animate-fade-in">
-                  <LiveModule
-                    onBack={() => setSelectedModule(null)}
-                    onLogout={handleLogout}
-                  />
-                </div>
-              ) : selectedModule === 'basquete' ? (
-                <NBADashboard />
               ) : null}
             </>
           )}
