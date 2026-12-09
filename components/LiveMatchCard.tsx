@@ -90,22 +90,6 @@ const LABEL_STYLE = {
   },
 };
 
-// ── Score Ring SVG ──
-const ScoreRing = ({ score, color }: { score: number; color: string }) => {
-  const r = 30; const circ = 2 * Math.PI * r;
-  return (
-    <svg width="76" height="76" viewBox="0 0 76 76" className="absolute inset-0">
-      <circle cx="38" cy="38" r={r} fill="none" stroke="#1A1A22" strokeWidth="5" />
-      <circle cx="38" cy="38" r={r} fill="none" stroke={color} strokeWidth="5"
-        strokeLinecap="round"
-        strokeDasharray={`${(score / 100) * circ} ${circ}`}
-        strokeDashoffset={circ / 4}
-        style={{ transition: 'stroke-dasharray 1.2s cubic-bezier(0.34,1.56,0.64,1)', filter: `drop-shadow(0 0 5px ${color}80)` }}
-      />
-    </svg>
-  );
-};
-
 // ── Form Dots ──
 const FormDots = ({ results, stats }: { results: string[]; stats: any }) => (
   <div className="flex gap-1.5 justify-center mt-1">
@@ -230,72 +214,6 @@ export const LiveMatchCard: React.FC<LiveMatchCardProps> = ({
         borderLeft: `2px solid ${S.cardLeft}`,
         boxShadow: isElite ? `0 0 0 1px ${S.accentBorder}, 0 8px 32px rgba(0,0,0,0.6)` : '0 4px 20px rgba(0,0,0,0.5)',
       }}>
-
-      {/* ── MDS PANEL ── */}
-      <div className="mx-3 mt-3 order-3 rounded-xl p-3" style={{ background: '#09090B', border: `1px solid ${S.accentBorder}` }}>
-
-        {/* Top row: label */}
-        <div className="flex items-center justify-between mb-2.5">
-          <div className="flex items-center gap-2">
-            <span className="text-sm" style={{ color: S.accent }}>{S.icon}</span>
-            <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: S.text }}>{S.label}</span>
-            {isElite && (
-              <span className="text-[7px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
-                style={{ background: `${S.accent}20`, color: S.accent, border: `1px solid ${S.accent}30` }}>
-                TOP
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Score ring + info */}
-        <div className="flex items-center gap-3">
-          {/* Ring */}
-          <div className="relative w-[76px] h-[76px] shrink-0 flex items-center justify-center">
-            <ScoreRing score={mds.score} color={S.accent} />
-            <div className="absolute flex flex-col items-center leading-none">
-              <span className="text-[21px] font-bold tabular-nums" style={{ color: S.accent }}>{mds.score}</span>
-              <span className="text-[6.5px] font-bold uppercase tracking-widest mt-0.5" style={{ color: `${S.accent}70` }}>MDS</span>
-            </div>
-          </div>
-
-          {/* Right side */}
-          <div className="flex flex-col gap-2 flex-1 min-w-0">
-            {/* Market */}
-            <div className="flex items-center gap-1.5">
-              <i className="fa-solid fa-crosshairs text-[10px]" style={{ color: '#71717A' }} />
-              <span className="text-[12px] font-semibold" style={{ color: '#FFFFFF' }}>{mds.bestMarket}</span>
-            </div>
-
-            {/* Momentum row */}
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {/* Liga */}
-              <div className="flex items-center gap-1 px-2 py-1 rounded-lg" style={{ background: '#000000', border: '1px solid #27272A' }}>
-                <div className="w-1.5 h-1.5 rounded-full" style={{ background: leagueInfo.color }} />
-                {mds.leagueOverRate > 0 && (
-                  <span className="text-[8.5px] font-semibold tabular-nums" style={{ color: '#E4E4E7' }}>
-                    {mds.leagueOverRate.toFixed(0)}%
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Convergence + Reasoning */}
-            <div className="flex flex-col gap-1">
-              {mds.convergenceBonus && (
-                <div className="flex items-center gap-1 px-2 py-0.5 rounded-lg self-start"
-                  style={{ background: 'rgba(52,211,153,0.1)', border: '1px solid rgba(52,211,153,0.3)' }}>
-                  <i className="fa-solid fa-bolt text-[7.5px]" style={{ color: '#34D399' }} />
-                  <span className="text-[8.5px] font-semibold uppercase tracking-wider" style={{ color: '#34D399' }}>Sinais Convergindo</span>
-                </div>
-              )}
-              {mds.reasoning[0] && (
-                <p className="text-[9px] leading-snug truncate" style={{ color: '#A1A1AA' }}>{mds.reasoning[0]}</p>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* ── Card Header ── */}
       <div className="order-1 px-3.5 pt-2.5 pb-2 flex items-center justify-between" style={{ borderBottom: '1px solid #18181B' }}>
